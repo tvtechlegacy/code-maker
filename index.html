@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TVTech Code Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, exact office tool. IDEA: a ruled ledger of issued codes.
+   PICTURE: the ledger table itself, codes large. COLOUR/TYPE: stone, black, brick accent; Schibsted Grotesk.
+   LAYOUT: one column, controls then ledger, then look-up. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#141210,#f1ede8);--mute:light-dark(#5c5750,#a9a39a);--rule:light-dark(#cfcac2,#3a3530);--acc:#c8371e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+.mute{color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:clamp(16px,3vw,28px);margin-top:22px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+label{display:grid;gap:6px;font-weight:500;font-size:14px}
+input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+button.acc{background:var(--acc);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+.code{font-size:22px;font-weight:700;letter-spacing:.04em;white-space:nowrap}
+.line{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere;color:var(--mute)}
+.empty{padding:22px 4px;color:var(--mute)}
+.steps{margin:0;padding-left:1.2em}.steps li{margin:4px 0}
+.ok{color:var(--acc);font-weight:700;font-size:14px;margin-left:8px}
+.dbx{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}.dot.on{background:#2e8b57}
+.msg{font-size:14px;font-weight:500}.msg.err{color:var(--acc)}
+.st{font-weight:700}.st.cancelled{color:var(--acc)}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="band">
+  <h1>TVTech Code Maker</h1>
+  <p class="mute">Make an activation code for a box. Give the code to the client. Once Dropbox is connected, <b>Add to codes.txt</b> puts the line in your <b>Activation</b> folder for you; otherwise paste it in by hand. The line holds a scrambled version of the code, so the real code never sits in Dropbox.</p>
+
+  <div class="panel" id="dbxPanel">
+    <h2>Dropbox</h2>
+    <div class="dbx">
+      <span class="dot" id="dbxDot"></span><span id="dbxState">Not connected. Connect once so new codes go straight into codes.txt.</span>
+      <button class="acc" id="dbxConnect" type="button">Connect Dropbox</button>
+      <button class="ghost" id="dbxOff" type="button" hidden>Disconnect</button>
+    </div>
+    <form id="dbxPaste" class="row" style="margin-top:14px" hidden>
+      <label>Paste the code Dropbox showed you<input id="dbxCode" autocomplete="off" style="width:320px"></label>
+      <button type="submit">Finish connecting</button>
+    </form>
+    <p class="msg" id="dbxMsg" style="margin-top:10px"></p>
+    <p class="mute" id="dbxBlocked" hidden>This copy of the page can't reach Dropbox. Use the copy in Dropbox (TV Tech Legacy Launcher → Tools) to add codes automatically, or copy the lines by hand below.</p>
+  </div>
+
+  <div class="panel">
+    <h2>New codes</h2>
+    <form id="gen" class="row">
+      <label>Label (helps you find the line later)<input id="label" placeholder="e.g. SB living room" maxlength="40" style="width:260px"></label>
+      <label>How many<input id="count" type="number" min="1" max="20" value="1" style="width:90px"></label>
+      <button class="acc" type="submit">Make codes</button>
+    </form>
+    <table class="stack" id="tbl">
+      <thead><tr><th>Code for the client</th><th>Line for codes.txt</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td class="empty" colspan="3">No codes made yet.</td></tr></tbody>
+    </table>
+    <div class="row" style="margin-top:14px">
+      <button class="acc" id="addAll" type="button" hidden>Add to codes.txt</button>
+      <button class="ghost" id="copyAll" type="button">Copy all lines for codes.txt</button><span id="allMsg" class="msg"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Find a box in codes.txt</h2>
+    <p class="mute">Type a client's code to get its scrambled version, then search codes.txt for it (Ctrl+F) to cancel or reactivate that box.</p>
+    <form id="find" class="row">
+      <label>Activation code<input id="look" placeholder="TVT-XXXX-XXXX" style="width:220px;text-transform:uppercase"></label>
+      <button type="submit">Scramble</button>
+    </form>
+    <p class="line" id="found" style="margin-top:12px"></p>
+  </div>
+
+  <div class="panel" id="boxPanel" hidden>
+    <h2>Boxes in codes.txt</h2>
+    <div class="row"><label>Search by label<input id="boxFilter" placeholder="e.g. SB" style="width:220px"></label><button class="ghost" id="boxReload" type="button">Refresh</button></div>
+    <table class="stack"><thead><tr><th>Label</th><th>Status</th><th></th></tr></thead><tbody id="boxRows"></tbody></table>
+    <p class="msg" id="boxMsg" style="margin-top:10px"></p>
+  </div>
+
+  <div class="panel">
+    <h2>Cancel or reactivate a box by hand</h2>
+    <ol class="steps">
+      <li>Open codes.txt in your Dropbox Activation folder.</li>
+      <li>Find the box's line by its label (or with the scrambled code above).</li>
+      <li>Change <b>active</b> to <b>cancelled</b> to lock it, or back to <b>active</b> to unlock it. Save.</li>
+      <li>Boxes check once a day, and every time they restart.</li>
+    </ol>
+  </div>
+</div>
+<script>
+{
+const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const made = [];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function randomCode(){
+  const b = new Uint32Array(8); crypto.getRandomValues(b);
+  const s = Array.from(b, n => CHARS[n % CHARS.length]).join('');
+  return `TVT-${s.slice(0,4)}-${s.slice(4)}`;
+}
+function normalise(code){
+  let c = code.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if (!c.startsWith('TVT') && c.length === 8) c = 'TVT' + c;
+  return c;
+}
+async function scramble(code){
+  const data = new TextEncoder().encode('tvtech:' + normalise(code));
+  const h = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2,'0')).join('');
+}
+async function copy(text, el){
+  try { await navigator.clipboard.writeText(text); el.textContent = 'Copied'; }
+  catch(e){ el.textContent = 'Select and copy it by hand'; }
+  setTimeout(() => el.textContent = '', 2500);
+}
+function render(){
+  const tb = document.getElementById('rows');
+  if (!made.length){ tb.innerHTML = '<tr><td class="empty" colspan="3">No codes made yet.</td></tr>'; return; }
+  const on = !!(window.__tvtOn && window.__tvtOn());
+  tb.innerHTML = made.map((m,i) => `<tr><td><span class="code">${esc(m.code)}</span></td><td class="line">${esc(m.line)}</td>
+    <td>${m.added ? '<span class="ok">In codes.txt</span>' : (on ? `<button class="acc" data-a="${i}" type="button">Add to codes.txt</button> ` : '') + `<button class="ghost" data-i="${i}" type="button">Copy line</button>`}<span class="ok" id="m${i}"></span></td></tr>`).join('');
+}
+document.getElementById('gen').addEventListener('submit', async e => {
+  e.preventDefault();
+  const label = document.getElementById('label').value.replace(/,/g,' ').trim();
+  const n = Math.min(20, Math.max(1, parseInt(document.getElementById('count').value,10) || 1));
+  for (let i = 0; i < n; i++){
+    const code = randomCode();
+    const lab = n > 1 && label ? `${label} ${i+1}` : (label || 'new box');
+    made.unshift({ code, line: `${await scramble(code)}, active, ${lab}` });
+  }
+  render();
+});
+document.getElementById('rows').addEventListener('click', e => {
+  const a = e.target.closest('button[data-a]');
+  if (a) { const i = +a.dataset.a; addLines([made[i]], document.getElementById('allMsg')); return; }
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const i = +b.dataset.i; copy(made[i].line, document.getElementById('m'+i));
+});
+document.getElementById('copyAll').addEventListener('click', () => {
+  if (!made.length) return;
+  copy(made.map(m => m.line).join('\n'), document.getElementById('allMsg'));
+});
+document.getElementById('find').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = document.getElementById('look').value.trim();
+  document.getElementById('found').textContent = v ? `Scrambled: ${await scramble(v)}` : '';
+});
+
+/* ---------- Dropbox ---------- */
+const APP_KEY = "z7d9xbmg2qeew7k";
+const ACT_LINK = "https://www.dropbox.com/scl/fo/3ua8axzpetnmw8dpm7efb/AEX80TCoxv7hC3b6OMm7J3o?rlkey=l6lqqebkh5p6ptad2aajabnvc&dl=0";
+const DEFAULT_PATH = "/TV Tech Legacy Launcher/Activation/codes.txt";
+const store = {
+  get(k){ try { return localStorage.getItem('tvt.'+k); } catch(e){ return null; } },
+  set(k,v){ try { v == null ? localStorage.removeItem('tvt.'+k) : localStorage.setItem('tvt.'+k, v); } catch(e){} }
+};
+const $ = id => document.getElementById(id);
+const blocked = /claude/i.test(location.hostname);
+const useRedirect = location.protocol === 'https:' && !blocked;
+const redirectUri = location.origin + location.pathname;
+let token = null, tokenUntil = 0, codesPath = store.get('path');
+
+function say(el, text, err){ el.textContent = text; el.classList.toggle('err', !!err); }
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const asciiJson = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4,'0'));
+
+async function connect(){
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  store.set('verifier', verifier);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const q = new URLSearchParams({ client_id: APP_KEY, response_type: 'code', code_challenge: challenge,
+    code_challenge_method: 'S256', token_access_type: 'offline' });
+  if (useRedirect) { q.set('redirect_uri', redirectUri); location.href = 'https://www.dropbox.com/oauth2/authorize?' + q; return; }
+  window.open('https://www.dropbox.com/oauth2/authorize?' + q, '_blank');
+  $('dbxPaste').hidden = false; $('dbxCode').focus();
+  say($('dbxMsg'), 'Dropbox has opened in a new tab. Press Allow, copy the code it shows, and paste it here.');
+}
+async function finish(code){
+  const body = new URLSearchParams({ code: code.trim(), grant_type: 'authorization_code', client_id: APP_KEY, code_verifier: store.get('verifier') || '' });
+  if (useRedirect) body.set('redirect_uri', redirectUri);
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.refresh_token) throw new Error(j.error_description || 'Dropbox did not accept that code. Press Connect Dropbox and try again.');
+  store.set('refresh', j.refresh_token); store.set('verifier', null);
+  token = j.access_token; tokenUntil = Date.now() + (j.expires_in - 60) * 1000;
+}
+async function accessToken(){
+  if (token && Date.now() < tokenUntil) return token;
+  const refresh = store.get('refresh'); if (!refresh) throw new Error('Not connected to Dropbox.');
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: APP_KEY }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (r.status === 400) { store.set('refresh', null); showState(); } throw new Error('Dropbox needs connecting again.'); }
+  token = j.access_token; tokenUntil = Date.now() + (j.expires_in - 60) * 1000; return token;
+}
+async function rpc(endpoint, arg){
+  const r = await fetch('https://api.dropboxapi.com/2/' + endpoint, { method: 'POST',
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(arg) });
+  const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch(e){}
+  if (!r.ok) throw Object.assign(new Error(j.error_summary || t || ('Dropbox error ' + r.status)), { status: r.status });
+  return j;
+}
+async function findPath(){
+  if (codesPath) return codesPath;
+  try {
+    const m = await rpc('sharing/get_shared_link_metadata', { url: ACT_LINK });
+    if (m.path_lower) codesPath = m.path_lower.replace(/\/$/, '') + '/codes.txt';
+  } catch(e){}
+  if (!codesPath) {
+    try { await rpc('files/get_metadata', { path: DEFAULT_PATH }); codesPath = DEFAULT_PATH; } catch(e){}
+  }
+  if (!codesPath) throw new Error("Can't find the Activation folder in this Dropbox account. Ask for edit access to it, and add it to your Dropbox.");
+  store.set('path', codesPath); return codesPath;
+}
+async function readCodes(){
+  const path = await findPath();
+  const meta = await rpc('files/get_metadata', { path });
+  const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Dropbox-API-Arg': asciiJson({ path }) } });
+  if (!r.ok) throw new Error('Could not read codes.txt (' + r.status + ').');
+  return { path, rev: meta.rev, text: await r.text() };
+}
+async function writeCodes(path, rev, text){
+  const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/octet-stream',
+      'Dropbox-API-Arg': asciiJson({ path, mode: { '.tag': 'update', update: rev }, autorename: false, mute: false }) },
+    body: new Blob([text], { type: 'application/octet-stream' }) });
+  if (r.status === 409) return false;          // someone else saved first
+  if (!r.ok) throw new Error('Could not save codes.txt (' + r.status + '). Check you have edit access to the Activation folder.');
+  return true;
+}
+/* Read, change, save; if someone saved in between, start again with their version. */
+async function edit(change){
+  for (let tries = 0; tries < 3; tries++){
+    const f = await readCodes();
+    const next = change(f.text);
+    if (next === f.text) return f.text;
+    if (await writeCodes(f.path, f.rev, next)) return next;
+  }
+  throw new Error('codes.txt kept changing while saving. Try again.');
+}
+
+async function addLines(list, msgEl){
+  if (!list.length) return;
+  say(msgEl, 'Adding to codes.txt…');
+  try {
+    await edit(text => {
+      const have = new Set(text.split(/\r?\n/).map(l => l.split(',')[0].trim().toLowerCase()));
+      const add = list.filter(m => !have.has(m.line.split(',')[0]));
+      if (!add.length) return text;
+      return text.replace(/\s*$/, '') + '\n' + add.map(m => m.line).join('\n') + '\n';
+    });
+    list.forEach(m => m.added = true);
+    render();
+    say(msgEl, list.length === 1 ? 'Added to codes.txt. The code works straight away.' : `Added ${list.length} lines to codes.txt. The codes work straight away.`);
+    loadBoxes();
+  } catch(e){ say(msgEl, e.message, true); }
+}
+
+/* ---------- Boxes list ---------- */
+let boxes = [];
+function parseBoxes(text){
+  return text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const p = l.split(',').map(x => x.trim());
+    return { hash: (p[0] || '').toLowerCase(), status: (p[1] || '').toLowerCase(), label: p.slice(2).join(', ') };
+  }).filter(b => b.hash.length === 64);
+}
+function renderBoxes(){
+  const f = $('boxFilter').value.trim().toLowerCase();
+  const list = boxes.filter(b => !f || b.label.toLowerCase().includes(f));
+  $('boxRows').innerHTML = list.length ? list.map(b => `<tr><td>${esc(b.label || '(no label)')}</td>
+    <td><span class="st ${b.status === 'active' ? '' : 'cancelled'}">${b.status === 'active' ? 'Active' : 'Cancelled'}</span></td>
+    <td><button class="ghost" type="button" data-h="${esc(b.hash)}">${b.status === 'active' ? 'Cancel box' : 'Reactivate'}</button></td></tr>`).join('')
+    : `<tr><td class="empty" colspan="3">${boxes.length ? 'No boxes match.' : 'No boxes in codes.txt yet.'}</td></tr>`;
+}
+async function loadBoxes(){
+  if (!store.get('refresh') || blocked) return;
+  $('boxPanel').hidden = false;
+  try { boxes = parseBoxes((await readCodes()).text); renderBoxes(); say($('boxMsg'), ''); }
+  catch(e){ say($('boxMsg'), e.message, true); }
+}
+async function setStatus(hash, status, label){
+  say($('boxMsg'), 'Saving…');
+  try {
+    const text = await edit(t => t.split(/\r?\n/).map(l => {
+      const p = l.split(',');
+      if (l.trim().startsWith('#') || p.length < 2 || p[0].trim().toLowerCase() !== hash) return l;
+      p[1] = ' ' + status; return p.join(',');
+    }).join('\n'));
+    boxes = parseBoxes(text); renderBoxes();
+    say($('boxMsg'), status === 'active' ? `${label || 'Box'} reactivated. It unlocks at its next check (on restart, or within a day).`
+                                         : `${label || 'Box'} cancelled. It locks at its next check (on restart, or within a day).`);
+  } catch(e){ say($('boxMsg'), e.message, true); }
+}
+$('boxRows').addEventListener('click', e => {
+  const b = e.target.closest('button[data-h]'); if (!b) return;
+  const box = boxes.find(x => x.hash === b.dataset.h); if (!box) return;
+  setStatus(box.hash, box.status === 'active' ? 'cancelled' : 'active', box.label);
+});
+$('boxFilter').addEventListener('input', renderBoxes);
+$('boxReload').addEventListener('click', loadBoxes);
+
+/* ---------- State ---------- */
+window.__tvtOn = () => !!store.get('refresh') && !blocked;
+function showState(){
+  const on = !!store.get('refresh');
+  if (blocked){ $('dbxBlocked').hidden = false; $('dbxConnect').hidden = true; $('dbxState').textContent = 'Not available in this copy.'; return; }
+  $('dbxDot').classList.toggle('on', on);
+  $('dbxState').textContent = on ? 'Connected. New codes can go straight into codes.txt.' : 'Not connected. Connect once so new codes go straight into codes.txt.';
+  $('dbxConnect').hidden = on; $('dbxOff').hidden = !on;
+  if (on) $('dbxPaste').hidden = true;
+  $('addAll').hidden = !on;
+  $('boxPanel').hidden = !on;
+  render();
+}
+$('dbxConnect').addEventListener('click', () => connect().catch(e => say($('dbxMsg'), e.message, true)));
+$('dbxOff').addEventListener('click', () => { store.set('refresh', null); store.set('path', null); token = null; codesPath = null; say($('dbxMsg'), 'Disconnected.'); showState(); });
+$('dbxPaste').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { await finish($('dbxCode').value); $('dbxCode').value = ''; say($('dbxMsg'), 'Connected.'); showState(); await findPath(); loadBoxes(); }
+  catch(err){ say($('dbxMsg'), err.message, true); }
+});
+$('addAll').addEventListener('click', () => addLines(made.filter(m => !m.added), $('allMsg')));
+
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (useRedirect && q.get('code')) {
+    history.replaceState(null, '', redirectUri);
+    try { await finish(q.get('code')); say($('dbxMsg'), 'Connected.'); } catch(e){ say($('dbxMsg'), e.message, true); }
+  }
+  showState(); loadBoxes();
+})();
+}
+</script>
+</body>
+</html>
