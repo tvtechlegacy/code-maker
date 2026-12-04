@@ -310,8 +310,8 @@ async function setStatus(hash, status, label){
       p[1] = ' ' + status; return p.join(',');
     }).join('\n'));
     boxes = parseBoxes(text); renderBoxes();
-    say($('boxMsg'), status === 'active' ? `${label || 'Box'} reactivated. It unlocks at its next check (on restart, or within a day).`
-                                         : `${label || 'Box'} cancelled. It locks at its next check (on restart, or within a day).`);
+    say($('boxMsg'), status === 'active' ? `${label || 'Box'} reactivated. It unlocks at its next check (when it restarts, or within 6 hours).`
+                                         : `${label || 'Box'} cancelled. It locks at its next check (when it restarts, or within 6 hours).`);
   } catch(e){ say($('boxMsg'), e.message, true); }
 }
 $('boxRows').addEventListener('click', e => {
